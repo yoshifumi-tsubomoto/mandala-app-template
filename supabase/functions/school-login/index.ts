@@ -10,6 +10,8 @@
 // SQL 009 が必要：1回きりの番号（nonce）を school_claim_ticket で記録し、同じ通行証を2回使わせない。
 // 学校の生徒に招待リンクを作る・部屋を開く、をさせない決まりも SQL 009 にある。
 // アカウントは、メール欄に「本人の印から作った本物ではないアドレス」を入れて探す（本人の印の先頭32文字＝128ビット）。
+// ⑨（SQL 011）：名前の鍵（本人の印の先頭16文字）を app_metadata.name_key と profiles.name_key に入れる。
+//   氏名はここには来ない。アプリが、学校の GAS から受け取った「名前の鍵 → 氏名」の表で、ブラウザの中で氏名に直す。
 
 import { createClient } from 'npm:@supabase/supabase-js@2.118.0'
 import { schoolUserEmail, verifyTicket } from './ticket.ts'
@@ -41,6 +43,7 @@ Deno.serve(async (req) => {
   if (!checked.ok) return json(401, { error: checked.error })
   const { sub, dom, role } = checked.payload
   const defaultName = `${role === 'teacher' ? '学校の先生' : '学校の生徒'} ${sub.slice(0, 4)}`
+  const nameKey = sub.slice(0, 16)
 
   const admin = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -59,7 +62,7 @@ Deno.serve(async (req) => {
   const created = await admin.auth.admin.createUser({
     email,
     email_confirm: true,
-    app_metadata: { school: dom, school_role: role },
+    app_metadata: { school: dom, school_role: role, name_key: nameKey },
     user_metadata: { full_name: defaultName },
   })
   if (created.error && created.error.code !== 'email_exists' && !/already/i.test(created.error.message)) {
@@ -75,21 +78,24 @@ Deno.serve(async (req) => {
   }
   // 先生か生徒かが変わっていたら（TEACHER_EMAILS に足した・消した）、直す。ログインの前に直すので、すぐ効く
   const user = link.data.user
-  const meta = (user?.app_metadata ?? {}) as { school?: string; school_role?: string }
-  if (user && (meta.school !== dom || meta.school_role !== role)) {
-    const updated = await admin.auth.admin.updateUserById(user.id, { app_metadata: { school: dom, school_role: role } })
+  const meta = (user?.app_metadata ?? {}) as { school?: string; school_role?: string; name_key?: string }
+  if (user && (meta.school !== dom || meta.school_role !== role || meta.name_key !== nameKey)) {
+    const updated = await admin.auth.admin.updateUserById(user.id, { app_metadata: { school: dom, school_role: role, name_key: nameKey } })
     if (updated.error) {
       console.error('updateUserById', updated.error.code, updated.error.message)
       return json(500, { error: 'ログインの準備ができませんでした' })
     }
   }
-  // 表示名（先生が一覧で見る）。はじめての人だけ、仮の名前を入れる（あとから本人が変える）
+  // 表示名と名前の鍵（先生が一覧で見る）。はじめての人だけ、仮の名前を入れる（名簿にいない人は、あとから本人がニックネームにする）
   if (user) {
     const profile = await admin.from('profiles').upsert(
-      { user_id: user.id, display_name: defaultName, school: dom },
+      { user_id: user.id, display_name: defaultName, school: dom, name_key: nameKey },
       { onConflict: 'user_id', ignoreDuplicates: true },
     )
     if (profile.error) console.error('profiles', profile.error.code, profile.error.message)
+    // 前からいる人にも、名前の鍵を入れる（SQL 011 より前に作ったアカウントなど）
+    const keyed = await admin.from('profiles').update({ name_key: nameKey }).eq('user_id', user.id).is('name_key', null)
+    if (keyed.error) console.error('profiles name_key', keyed.error.code, keyed.error.message)
   }
 
   return json(200, {

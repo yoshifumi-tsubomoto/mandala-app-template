@@ -34,8 +34,10 @@ import { SharePanel } from './SharePanel'
 interface Props {
   mandalaId: string
   userId: string
-  /** ほかの人に見せる名前 */
+  /** ほかの人に見せる名前（学校のアカウントの人は仮の名前・ニックネーム。氏名ではない） */
   userName: string
+  /** ⑨ 名前の鍵（学校のアカウントの人）。ほかの人の画面で、名前の表から氏名に直してもらう */
+  nameKey?: string | null
   /** 生徒（学校の生徒・部屋の合言葉の生徒）は、招待リンクを作る・部屋を開く、ができない（SQL 008・009） */
   student?: boolean
   onBack: () => void
@@ -64,7 +66,7 @@ type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
 // ログインして使うときの編集画面。書いた内容を Supabase に保存し、ほかの人の変更をすぐ反映する
 // マンダラが変わるときは、呼び出す側で key を変えて作り直す
-export function CloudEditor({ mandalaId, userId, userName, student = false, onBack }: Props) {
+export function CloudEditor({ mandalaId, userId, userName, nameKey = null, student = false, onBack }: Props) {
   const [state, setState] = useState<MandalaState | null>(null)
   const [role, setRole] = useState<Role | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -121,7 +123,7 @@ export function CloudEditor({ mandalaId, userId, userName, student = false, onBa
           onUnit: (row) => setState((s) => (s ? applyUnitRow(s, row) : s)),
           onMandala: (row) => setState((s) => (s ? applyMandalaRow(s, row) : s)),
         })
-        presence.current = joinPresence(mandalaId, { tabId, userId, name: userName }, setOthers)
+        presence.current = joinPresence(mandalaId, { tabId, userId, name: userName, nameKey }, setOthers)
       } catch (e) {
         if (alive) setLoadError(e instanceof Error ? e.message : '読み込めませんでした')
       }
@@ -132,7 +134,7 @@ export function CloudEditor({ mandalaId, userId, userName, student = false, onBa
       presence.current?.leave()
       presence.current = null
     }
-  }, [mandalaId, userId, userName, tabId])
+  }, [mandalaId, userId, userName, nameKey, tabId])
 
   const begin = () => {
     pending.current += 1

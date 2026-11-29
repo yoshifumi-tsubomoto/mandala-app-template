@@ -821,6 +821,18 @@ kbd {
   width: 100%;
 }
 
+/* 学校のアカウントで初めて入ったときの、表示名を決める画面 */
+.name-setup {
+  width: 100%;
+  max-width: 520px;
+  margin: 24px auto 0;
+}
+
+.login .name-setup .primary-button {
+  width: auto;
+  flex: none;
+}
+
 /* 学校のアカウントで入る（おすすめ）と、合言葉だけのちがい */
 .login-box-school {
   border-color: var(--accent);

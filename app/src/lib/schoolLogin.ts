@@ -58,3 +58,12 @@ export function teacherSchoolOf(session: Session | null): string | null {
 export function isSchoolStudent(session: Session | null): boolean {
   return isSchoolSession(session) && teacherSchoolOf(session) === null
 }
+
+/**
+ * 学校のアカウントで初めて入ったときの仮の表示名か（「学校の生徒 1a2b」「学校の先生 1a2b」）。
+ * 仮の名前は Supabase の係 school-login が付ける（本人の印の先頭4文字）。本名は知らないため。
+ * 仮の名前のままの人には、先に表示名を決める画面を出す
+ */
+export function isDefaultSchoolName(name: string): boolean {
+  return /^学校の(生徒|先生) [0-9a-f]{4}$/.test(name.trim())
+}

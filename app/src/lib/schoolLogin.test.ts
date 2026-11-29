@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Session } from '@supabase/supabase-js'
-import { isSchoolSession, isSchoolStudent, newSchoolState, schoolLoginUrl, teacherSchoolOf, ticketFromHash } from './schoolLogin'
+import { isDefaultSchoolName, isSchoolSession, isSchoolStudent, newSchoolState, schoolLoginUrl, teacherSchoolOf, ticketFromHash } from './schoolLogin'
 
 describe('学校のアカウントで入る', () => {
   it('画面の番号は32文字の英数字・-・_で、毎回ちがう', () => {
@@ -34,5 +34,14 @@ describe('学校のアカウントで入る', () => {
     expect(teacherSchoolOf(s({ school_role: 'teacher' }))).toBeNull()
     expect(isSchoolStudent(s({ school: 'school.example' }))).toBe(true)
     expect(isSchoolStudent(s({ school: 'school.example', school_role: 'teacher' }))).toBe(false)
+  })
+  it('仮の表示名（学校の生徒・先生＋4文字）を見分ける', () => {
+    expect(isDefaultSchoolName('学校の生徒 84b3')).toBe(true)
+    expect(isDefaultSchoolName('学校の先生 0a9f')).toBe(true)
+    expect(isDefaultSchoolName(' 学校の生徒 84b3 ')).toBe(true)
+    expect(isDefaultSchoolName('ダミーA')).toBe(false)
+    expect(isDefaultSchoolName('学校の生徒')).toBe(false)
+    expect(isDefaultSchoolName('学校の生徒 84b3 2')).toBe(false)
+    expect(isDefaultSchoolName('学校の生徒 XYZW')).toBe(false)
   })
 })

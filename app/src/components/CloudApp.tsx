@@ -1,11 +1,13 @@
 import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useState } from 'react'
 import { finishSchoolLogin, getSession, isStudentSession, joinByLink, joinRoom, onAuthChange, signOut, startSchoolLogin } from '../lib/cloud'
-import { isSchoolSession, isSchoolStudent, teacherSchoolOf, ticketFromHash } from '../lib/schoolLogin'
+import { clearRoster, inRoster, nameFor, nameKeyOf, rosterFromHash, saveRoster } from '../lib/roster'
+import { isDefaultSchoolName, isSchoolSession, isSchoolStudent, teacherSchoolOf, ticketFromHash } from '../lib/schoolLogin'
 import { AppHeader } from './AppHeader'
 import { CloudEditor } from './CloudEditor'
 import { LoginScreen } from './LoginScreen'
 import { MandalaListScreen } from './MandalaListScreen'
+import { SchoolNameSetup } from './SchoolNameSetup'
 
 // ログインして使うときの入り口。
 // アドレスで画面を決める：
@@ -19,9 +21,15 @@ function readParams() {
   return { mandalaId: p.get('m'), joinToken: p.get('join'), roomCode: p.get('room') ?? '' }
 }
 
+/** Supabase に入っている名前（学校のアカウントの人は仮の名前かニックネーム。氏名ではない）。通信や部屋に入るときはこれを使う */
 function displayName(session: Session): string {
   const meta = session.user.user_metadata as { full_name?: string; name?: string }
   return meta.full_name || meta.name || session.user.email || ''
+}
+
+/** ⑨ 画面に出す名前。名簿にいる人は、このブラウザの名前の表から氏名を引く（通信には出さない） */
+function shownName(session: Session): string {
+  return nameFor(nameKeyOf(session), displayName(session))
 }
 
 export function CloudApp() {
@@ -32,6 +40,8 @@ export function CloudApp() {
   const [roomError, setRoomError] = useState<string | null>(null)
   // 学校のアカウントで入る：学校の GAS から戻ってきたら、# のうしろの通行証で入る
   const [schoolTicket] = useState(() => ticketFromHash(window.location.hash))
+  // ⑨ 学校の GAS が通行証といっしょに渡す、名前の表（名前の鍵 → 氏名）。このブラウザの中だけに覚える
+  const [schoolRoster] = useState(() => (ticketFromHash(window.location.hash) ? rosterFromHash(window.location.hash) : null))
   const [schoolBusy, setSchoolBusy] = useState(schoolTicket !== null)
   const [schoolError, setSchoolError] = useState<string | null>(null)
   useEffect(() => {
@@ -40,6 +50,9 @@ export function CloudApp() {
     window.history.replaceState(null, '', window.location.pathname + window.location.search)
     let alive = true
     finishSchoolLogin(schoolTicket)
+      .then(() => {
+        if (schoolRoster) saveRoster(schoolRoster)
+      })
       .catch((e: unknown) => {
         if (alive) setSchoolError(e instanceof Error ? e.message : '学校のアカウントで入れませんでした')
       })
@@ -49,7 +62,7 @@ export function CloudApp() {
     return () => {
       alive = false
     }
-  }, [schoolTicket])
+  }, [schoolTicket, schoolRoster])
 
   // 最後に入れた合言葉（入れなかったとき、打ち直さなくてよいように残す）
   const [lastRoomCode, setLastRoomCode] = useState('')
@@ -124,7 +137,7 @@ export function CloudApp() {
 
   const right = session ? (
     <span className="user-box">
-      <span className="user-name">{displayName(session)}</span>
+      <span className="user-name">{shownName(session)}</span>
       <button type="button" className="text-button" onClick={handleSignOut}>
         ログアウト
       </button>
@@ -135,9 +148,16 @@ export function CloudApp() {
   const schoolUser = isSchoolSession(session ?? null)
   const schoolStudent = isSchoolStudent(session ?? null)
   const schoolTeacher = teacherSchoolOf(session ?? null) !== null
+  // ⑨ 学校のアカウントで入っていない人の画面には、名前の表を残さない（前に使った人の分）
+  useEffect(() => {
+    if (session && !isSchoolSession(session)) clearRoster()
+  }, [session])
+  const named = inRoster(session ?? null)
   const roomForm = {
     initialCode: lastRoomCode || params.roomCode,
     initialName: (student || schoolUser) && session ? displayName(session) : '',
+    // ⑨ 学校のアカウントの人は、名前を打たない（氏名が部屋の記録に入らないように。仮の名前・ニックネームで入る）
+    hideName: schoolUser,
     busy: roomBusy,
     error: roomError,
     onSubmit: (code: string, name: string) => void handleJoinRoom(code, name),
@@ -164,6 +184,10 @@ export function CloudApp() {
         school={{ busy: schoolBusy, error: schoolError, onStart: startSchoolLogin }}
       />
     )
+  } else if (schoolUser && !named && isDefaultSchoolName(displayName(session))) {
+    // 学校のアカウントで初めて入った人のうち、名簿にいない人は、仮の名前のままにしない（先にニックネームを決める）。
+    // 名簿にいる人は、名前の表の氏名を出すので打たなくてよい（⑨）。アドレスの ?m= などは残しておき、決めたらそのまま開く
+    body = <SchoolNameSetup teacher={schoolTeacher} onDone={() => void getSession().then(setSession)} />
   } else if (params.joinToken) {
     body = (
       <main className="app-main">
@@ -177,6 +201,7 @@ export function CloudApp() {
         mandalaId={params.mandalaId}
         userId={session.user.id}
         userName={displayName(session)}
+        nameKey={nameKeyOf(session)}
         student={isStudentSession(session) || isSchoolStudent(session)}
         onBack={() => navigate(null)}
       />
@@ -194,6 +219,7 @@ export function CloudApp() {
           student={student}
           canJoinRoom={student || schoolStudent}
           schoolName={schoolUser ? displayName(session) : undefined}
+          rosterName={schoolUser && named ? shownName(session) : undefined}
           schoolTeacher={schoolTeacher}
           roomForm={roomForm}
           onOpen={(id) => navigate(id)}

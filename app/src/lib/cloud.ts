@@ -9,6 +9,7 @@ import type { CellRow, MandalaRow, UnitRow } from './cloudState'
 import { SCHOOL_LOGIN_URL } from './config'
 import { SCHOOL_STATE_KEY, newSchoolState, schoolLoginUrl, teacherSchoolOf } from './schoolLogin'
 import { mergeOthers, parseWhere, type PresenceInfo, type WhereInfo } from './presence'
+import { clearRoster, nameFor } from './roster'
 
 export type Role = 'admin' | 'editor' | 'viewer'
 
@@ -161,6 +162,7 @@ export async function updateDisplayName(name: string): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
+  clearRoster() // ⑨ 名前の表は、ログアウトしたら消す
   await client().auth.signOut()
 }
 
@@ -203,14 +205,15 @@ export async function listMandalas(userId: string): Promise<MandalaSummary[]> {
   const isStudentMandala = (m: { owner_id: string; school?: string | null }) =>
     teacherSchool !== null && m.owner_id !== userId && !!m.school && m.school === teacherSchool
 
-  // 先生のとき：生徒のマンダラを作った生徒の表示名（SQL 009 の profiles。その学校の先生だけが読める）
+  // 先生のとき：生徒のマンダラを作った生徒の名前（SQL 009・011 の profiles。その学校の先生だけが読める）。
+  // ⑨ 名前の鍵があれば、このブラウザの名前の表で氏名に直す。なければ表示名（仮の名前・ニックネーム）
   const nameOf = new Map<string, string>()
   const studentOwners = [...new Set(mandalas.filter(isStudentMandala).map((m) => m.owner_id))]
   if (studentOwners.length > 0) {
-    const profiles = await fetchAll<{ user_id: string; display_name: string }>((from, to) =>
-      db.from('profiles').select('user_id, display_name').in('user_id', studentOwners).range(from, to),
+    const profiles = await fetchAll<{ user_id: string; display_name: string; name_key: string | null }>((from, to) =>
+      db.from('profiles').select('user_id, display_name, name_key').in('user_id', studentOwners).range(from, to),
     )
-    for (const p of profiles) nameOf.set(p.user_id, p.display_name)
+    for (const p of profiles) nameOf.set(p.user_id, nameFor(p.name_key, p.display_name))
   }
 
   return mandalas.map((m) => {
@@ -460,9 +463,17 @@ export async function listRoomMembers(mandalaId: string): Promise<RoomMember[]> 
     .eq('mandala_id', mandalaId).not('display_name', 'is', null)
     .order('joined_at', { ascending: true })
   if (error) throw toCloudError(error, '入った人の一覧を読み込めませんでした')
-  return ((data ?? []) as { user_id: string; display_name: string; role: Role; joined_at: string }[]).map((r) => ({
+  const rows = (data ?? []) as { user_id: string; display_name: string; role: Role; joined_at: string }[]
+  // ⑨ 学校のアカウントで入った人は、名前の鍵から氏名に直す（profiles は同じ学校の先生だけが読める。読めなければ表示名のまま）
+  const keyOf = new Map<string, string | null>()
+  if (rows.length > 0) {
+    const { data: profiles } = await client()
+      .from('profiles').select('user_id, name_key').in('user_id', rows.map((r) => r.user_id))
+    for (const p of (profiles ?? []) as { user_id: string; name_key: string | null }[]) keyOf.set(p.user_id, p.name_key)
+  }
+  return rows.map((r) => ({
     userId: r.user_id,
-    name: r.display_name,
+    name: nameFor(keyOf.get(r.user_id), r.display_name),
     role: r.role,
     joinedAt: r.joined_at,
   }))
@@ -525,7 +536,7 @@ const WHERE_INTERVAL_MS = 400
 
 export function joinPresence(
   mandalaId: string,
-  me: { tabId: string; userId: string; name: string },
+  me: { tabId: string; userId: string; name: string; nameKey?: string | null },
   onChange: (others: PresenceInfo[]) => void,
 ): PresenceHandle {
   const db = client()
@@ -540,7 +551,8 @@ export function joinPresence(
   let lastSent = 0
 
   const refresh = () => {
-    if (channel) onChange(mergeOthers(channel.presenceState(), whereByTab, me.tabId))
+    // ⑨ 名前の鍵があれば、このブラウザの名前の表で氏名に直す（通信には氏名を乗せない）
+    if (channel) onChange(mergeOthers(channel.presenceState(), whereByTab, me.tabId).map((o) => ({ ...o, name: nameFor(o.nameKey, o.name) })))
   }
 
   const sendWhere = () => {
@@ -590,7 +602,7 @@ export function joinPresence(
           joined = true
           retryDelay = 5000
           // 在席（名前）は入るときに1回だけ知らせる
-          void ch.track({ tabId: me.tabId, userId: me.userId, name: me.name, at: Date.now() })
+          void ch.track({ tabId: me.tabId, userId: me.userId, name: me.name, ...(me.nameKey ? { nameKey: me.nameKey } : {}), at: Date.now() })
           scheduleWhere()
         } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           // 通信が切れた・閉じられたときは、少し待ってから入り直す（待ち時間は少しずつ長く）

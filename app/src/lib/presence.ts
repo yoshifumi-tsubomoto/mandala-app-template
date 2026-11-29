@@ -13,7 +13,10 @@ export interface PresenceInfo {
   /** 画面ごとの番号（同じ人が2つの画面で開いていても見分ける） */
   tabId: string
   userId: string
+  /** 名前（学校のアカウントの人は仮の名前・ニックネーム。氏名は乗せない） */
   name: string
+  /** ⑨ 名前の鍵（学校のアカウントの人だけ）。見る人の画面で、名前の表から氏名に直す */
+  nameKey?: string
   /** いま開いているユニット */
   unitId: string | null
   /** いま書いているマス（書いていなければ null） */
@@ -36,6 +39,7 @@ export function othersFrom(state: Record<string, unknown[]>, selfTabId: string):
         tabId: p.tabId,
         userId: p.userId,
         name: p.name,
+        nameKey: typeof p.nameKey === 'string' && /^[0-9a-f]{16}$/.test(p.nameKey) ? p.nameKey : undefined,
         unitId: typeof p.unitId === 'string' ? p.unitId : null,
         position: isPresencePosition(p.position) ? p.position : null,
         draft: typeof p.draft === 'string' ? p.draft.slice(0, 500) : undefined,

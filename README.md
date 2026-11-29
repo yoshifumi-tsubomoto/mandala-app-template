@@ -10,6 +10,10 @@
 学校ごとに、自分たち専用の共同編集の場（Supabase・Vercel・学校の Google Apps Script）を用意します。
 **[導入手順.md](導入手順.md) を生成 AI に貼ると、1ステップずつ案内してくれます。**
 
+## 氏名は学校の中だけに置く（v0.8.0 から）
+
+学校のアカウントで入る人の氏名とメールアドレスは、Supabase（学校の外）に置きません。氏名は学校の Google Apps Script（Classroom の名簿）だけに置き、ログインのときにブラウザへ渡して、ブラウザの中で表示します。Supabase に入るのは、意味のない「名前の鍵」と仮の名前だけです。
+
 ## 中身
 
 | フォルダ・ファイル | 中身 |
@@ -18,7 +22,7 @@
 | `supabase/setup.sql` | データベースを用意する SQL（最初の1回だけ実行） |
 | `supabase/migrations/` | 同じ SQL を番号ごとに分けたもの（新しい版に上げるときは、増えた番号だけを実行） |
 | `supabase/functions/school-login/` | 学校のアカウントで入るときの係（Supabase の Edge Function） |
-| `gas/school-ticket/` | 学校の Google Apps Script「マンダラ通行証」（Supabase が止まらないしくみと、学校のアカウントでの本人確認） |
+| `gas/school-ticket/` | 学校の Google Apps Script「マンダラ通行証」（Supabase が止まらないしくみ、学校のアカウントでの本人確認、Classroom から作る名簿） |
 | `導入手順.md` | 導入の手順（生成 AI に貼って使う） |
 
 ## 気をつけること

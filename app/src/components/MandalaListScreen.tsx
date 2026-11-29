@@ -13,6 +13,8 @@ interface Props {
   canJoinRoom: boolean
   /** 学校のアカウントで入った生徒の、今の表示名（表示名を変えるところを出す） */
   schoolName?: string
+  /** ⑨ 名簿にいる人の氏名（このブラウザの名前の表から）。あるときは、表示名を変えるところを出さない */
+  rosterName?: string
   /** 学校のアカウントの先生（生徒のマンダラを分けて出す） */
   schoolTeacher?: boolean
   roomForm: Parameters<typeof RoomJoinForm>[0]
@@ -29,7 +31,7 @@ function formatDate(iso: string): string {
 }
 
 // ログインしたあとの最初の画面：自分が見られるマンダラの一覧と、新しく作るところ
-export function MandalaListScreen({ userId, student, canJoinRoom, schoolName, schoolTeacher = false, roomForm, onOpen }: Props) {
+export function MandalaListScreen({ userId, student, canJoinRoom, schoolName, rosterName, schoolTeacher = false, roomForm, onOpen }: Props) {
   const [items, setItems] = useState<MandalaSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [title, setTitle] = useState('')
@@ -87,7 +89,19 @@ export function MandalaListScreen({ userId, student, canJoinRoom, schoolName, sc
     <main className="app-main">
       <h2 className="screen-title">マンダラの一覧</h2>
 
-      {schoolName !== undefined && <DisplayNameBox name={schoolName} teacher={schoolTeacher} />}
+      {rosterName !== undefined ? (
+        <section className="login-box room-box" aria-labelledby="roster-name-title">
+          <h3 id="roster-name-title" className="login-box-title">
+            {rosterName}
+          </h3>
+          <p className="muted room-note">
+            {schoolTeacher ? '先生として入っています。この学校の生徒が作ったマンダラは、下の「生徒のマンダラ」に全部出ます。' : ''}
+            名前は、学校の名簿から出しています（名前は学校の中だけに置き、マンダラのサーバーには送りません）。
+          </p>
+        </section>
+      ) : (
+        schoolName !== undefined && <DisplayNameBox name={schoolName} teacher={schoolTeacher} />
+      )}
 
       {student ? (
         <section className="login-box" aria-labelledby="join-other">
