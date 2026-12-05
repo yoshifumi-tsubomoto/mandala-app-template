@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { createMandala, deleteMandala, listMandalas, type MandalaSummary, type Role } from '../lib/cloud'
+import { countBackupCells, type BackupFile } from '../lib/backup'
+import { createMandala, deleteMandala, listMandalas, restoreBackup, type MandalaSummary, type Role } from '../lib/cloud'
 import { colorOf } from '../lib/colors'
 import { MAX_TITLE_LENGTH } from '../lib/mandala'
+import { BackupImportButton } from './BackupImportButton'
 import { DisplayNameBox } from './DisplayNameBox'
 import { RoomJoinForm } from './RoomJoinForm'
 
@@ -36,6 +38,8 @@ export function MandalaListScreen({ userId, student, canJoinRoom, schoolName, ro
   const [error, setError] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
+  // バックアップを読みこんでいる途中（書いたマスの数 / 全部のマスの数）
+  const [importing, setImporting] = useState<{ done: number; total: number } | null>(null)
 
   const reload = useCallback(async () => {
     try {
@@ -72,6 +76,24 @@ export function MandalaListScreen({ userId, student, canJoinRoom, schoolName, ro
     } catch (err) {
       setError(err instanceof Error ? err.message : 'マンダラを作れませんでした')
       setBusy(false)
+    }
+  }
+
+  async function handleImport(backup: BackupFile) {
+    const total = countBackupCells(backup.root)
+    const name = backup.title.trim() || '（題名なし）'
+    if (!window.confirm(`バックアップ「${name}」（${total}マス）から、新しいマンダラを作りますか？`)) return
+    setError(null)
+    setBusy(true)
+    setImporting({ done: 0, total })
+    try {
+      const id = await restoreBackup(backup, (done) => setImporting({ done, total }))
+      onOpen(id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '読みこめませんでした')
+      setBusy(false)
+      setImporting(null)
+      await reload()
     }
   }
 
@@ -127,6 +149,15 @@ export function MandalaListScreen({ userId, student, canJoinRoom, schoolName, ro
             <button type="submit" className="primary-button" disabled={busy || title.trim() === ''}>
               作る
             </button>
+          </div>
+          <div className="import-row">
+            {importing ? (
+              <span className="muted" role="status">
+                読みこんでいます… {importing.done} / {importing.total} マス（画面を閉じないでください）
+              </span>
+            ) : (
+              <BackupImportButton disabled={busy} onLoad={(b) => void handleImport(b)} onError={setError} />
+            )}
           </div>
         </form>
       )}
