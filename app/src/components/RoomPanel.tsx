@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   closeRoom,
-  getOpenRoom,
+  getLatestRoom,
   listRoomMembers,
   openRoom,
   removeRoomMember,
@@ -27,6 +27,8 @@ const RELOAD_MS = 10000
 // 生徒の部屋（管理者だけ）：合言葉を開く・閉じる・大きく見せる、入った生徒の一覧と「外す」
 export function RoomPanel({ mandalaId }: Props) {
   const [room, setRoom] = useState<OpenRoom | null | undefined>(undefined)
+  // いちばん新しい合言葉が、もう使えなくなったとき（いつまでだったかを出す）
+  const [ended, setEnded] = useState<{ expiresAt: string } | null>(null)
   const [members, setMembers] = useState<RoomMember[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -34,8 +36,9 @@ export function RoomPanel({ mandalaId }: Props) {
 
   const reload = useCallback(async () => {
     try {
-      const [r, m] = await Promise.all([getOpenRoom(mandalaId), listRoomMembers(mandalaId)])
-      setRoom(r)
+      const [r, m] = await Promise.all([getLatestRoom(mandalaId), listRoomMembers(mandalaId)])
+      setRoom(r && r.open ? r : null)
+      setEnded(r && !r.open ? { expiresAt: r.expiresAt } : null)
       setMembers(m)
     } catch (e) {
       setError(e instanceof Error ? e.message : '部屋を読み込めませんでした')
@@ -45,10 +48,11 @@ export function RoomPanel({ mandalaId }: Props) {
   useEffect(() => {
     let alive = true
     const load = () => {
-      Promise.all([getOpenRoom(mandalaId), listRoomMembers(mandalaId)])
+      Promise.all([getLatestRoom(mandalaId), listRoomMembers(mandalaId)])
         .then(([r, m]) => {
           if (!alive) return
-          setRoom(r)
+          setRoom(r && r.open ? r : null)
+          setEnded(r && !r.open ? { expiresAt: r.expiresAt } : null)
           setMembers(m)
         })
         .catch((e: unknown) => {
@@ -84,23 +88,26 @@ export function RoomPanel({ mandalaId }: Props) {
   const roomUrl = room ? `${window.location.origin}/?room=${room.code}` : ''
 
   return (
-    <section className="room-panel" aria-label="生徒の部屋">
-      <strong>生徒の部屋</strong>
+    <section className="room-panel" aria-label="合言葉で生徒を入れる">
+      <strong>合言葉で生徒を入れる</strong>
       <p className="muted">
-        生徒は、ログインの画面で合言葉と名前を入れると、このマンダラに入れます（Google ログインはいりません）。部屋は開いてから24時間で自動で閉じます。
+        合言葉を出して生徒に見せると、生徒はその合言葉を入れて、このマンダラに入れます（ログインの画面、または一覧の「先生が開いた部屋に入る」）。合言葉は、出してから24時間使えます。一度入った生徒は、そのあと合言葉なしで開けます。
       </p>
 
       {room === undefined && <p className="muted">読み込んでいます…</p>}
 
       {room === null && (
-        <div className="share-buttons">
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => run(() => openRoom(mandalaId, 'editor'))}>
-            書ける部屋を開く
-          </button>
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => run(() => openRoom(mandalaId, 'viewer'))}>
-            見るだけの部屋を開く
-          </button>
-        </div>
+        <>
+          {ended && <p className="muted">前の合言葉は {formatTime(ended.expiresAt)} に使えなくなりました。もう一度出すと、新しい合言葉になります。</p>}
+          <div className="share-buttons">
+            <button type="button" className="primary-button" disabled={busy} onClick={() => run(() => openRoom(mandalaId, 'editor'))}>
+              合言葉を出す（生徒も書ける）
+            </button>
+            <button type="button" className="secondary-button" disabled={busy} onClick={() => run(() => openRoom(mandalaId, 'viewer'))}>
+              合言葉を出す（生徒は見るだけ）
+            </button>
+          </div>
+        </>
       )}
 
       {room && (
@@ -109,24 +116,24 @@ export function RoomPanel({ mandalaId }: Props) {
             {formatRoomCode(room.code)}
           </p>
           <p className="muted">
-            {room.role === 'editor' ? '書ける部屋' : '見るだけの部屋'}・{formatTime(room.expiresAt)} まで
+            合言葉（{room.role === 'editor' ? '生徒も書ける' : '生徒は見るだけ'}）・{formatTime(room.expiresAt)} まで使えます
           </p>
           <div className="share-buttons">
             <button type="button" className="primary-button" onClick={() => setBig(true)}>
               大きく見せる
             </button>
             <button type="button" className="secondary-button" disabled={busy} onClick={() => run(() => openRoom(mandalaId, room.role))}>
-              新しい合言葉にする
+              合言葉を変える
             </button>
             <button type="button" className="secondary-button" disabled={busy} onClick={() => run(() => closeRoom(mandalaId))}>
-              部屋を閉じる
+              合言葉を止める
             </button>
           </div>
         </div>
       )}
 
       <div className="room-members">
-        <strong>部屋から入った人（{members.length}人）</strong>
+        <strong>合言葉で入った人（{members.length}人）</strong>
         {members.length === 0 ? (
           <p className="muted">まだいません。</p>
         ) : (

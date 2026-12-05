@@ -1355,3 +1355,47 @@ kbd {
   margin-top: 8px;
   color: var(--text);
 }
+
+/* 書き出し・バックアップ（ExportPanel） */
+.export-box {
+  margin-top: 24px;
+}
+
+.export-title {
+  margin: 14px 0 6px;
+  font-size: 0.95rem;
+}
+
+.export-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.export-preview {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  font-size: 0.85rem;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.export-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.export-note,
+.export-message {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+}
+
+.import-row {
+  margin-top: 6px;
+  text-align: right;
+}

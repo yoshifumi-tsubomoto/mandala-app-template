@@ -7,6 +7,7 @@ import { colorForUser, initialOf, type PresenceInfo } from '../lib/presence'
 import { VIEW_MODES, loadViewMode, saveViewMode, type ViewMode } from '../lib/views'
 import { Breadcrumb } from './Breadcrumb'
 import { ColorPicker } from './ColorPicker'
+import { ExportPanel } from './ExportPanel'
 import { ListView } from './ListView'
 import { NestedView } from './NestedView'
 import { UnitView } from './UnitView'
@@ -378,6 +379,8 @@ export function MandalaEditor({
       )}
 
       {viewMode === 'list' && <ListView state={state} onOpenUnit={openFromList} others={others} />}
+
+      <ExportPanel state={state} unit={unit} />
 
       <details className="help">
         <summary>使い方</summary>
