@@ -10,6 +10,8 @@ import { SCHOOL_LOGIN_URL } from './config'
 import { SCHOOL_STATE_KEY, newSchoolState, schoolLoginUrl, teacherSchoolOf } from './schoolLogin'
 import { mergeOthers, parseWhere, type PresenceInfo, type WhereInfo } from './presence'
 import { clearRoster, nameFor } from './roster'
+import { writeBackup, type BackupFile } from './backup'
+import { isColorKey } from './colors'
 
 export type Role = 'admin' | 'editor' | 'viewer'
 
@@ -389,6 +391,38 @@ export async function undoCellText(
   return (data as { version: number }).version
 }
 
+/**
+ * バックアップのファイルから、新しいマンダラを作る（作った人が管理者）。
+ * マスを1つずつ係（set_cell_text）で書くので、ふつうに書いたときと同じ記録が残る。
+ * 途中で止まったときは、そこまで書いたマンダラが残る（エラーに id をつけて返す）
+ */
+export async function restoreBackup(
+  backup: BackupFile,
+  onProgress?: (done: number) => void,
+): Promise<string> {
+  const id = await createMandala(backup.title.trim() || '読みこんだマンダラ')
+  try {
+    if (backup.color && isColorKey(backup.color)) await setColor(id, backup.color)
+    const { units } = await loadMandala(id)
+    const root = units.find((u) => u.parent_unit_id === null && !u.continues_unit_id)
+    if (!root) throw new CloudError('最初のユニットが見つかりません')
+    await writeBackup(backup, root.id, {
+      async setCell(unitId, position, text) {
+        return (await setCellText(unitId, position, text, 0)).childUnitId
+      },
+      async pageUnit(baseUnitId, page) {
+        return (await loadContinuations(baseUnitId)).find((u) => (u.page ?? 1) === page)?.id ?? null
+      },
+    }, onProgress)
+    return id
+  } catch (e) {
+    const err = new CloudError(
+      `途中までしか読みこめませんでした（${e instanceof Error ? e.message : '通信のエラー'}）。一覧に途中までのマンダラがあります`,
+    )
+    throw err
+  }
+}
+
 export async function setTitle(mandalaId: string, title: string): Promise<void> {
   const { error } = await client().rpc('set_title', { p_mandala_id: mandalaId, p_title: title })
   if (error) throw toCloudError(error, '題名を保存できませんでした')
@@ -434,14 +468,16 @@ export interface RoomMember {
 }
 
 /** 開いている部屋（なければ null）。管理者だけが見られる */
-export async function getOpenRoom(mandalaId: string): Promise<OpenRoom | null> {
+/** いちばん新しい部屋（閉じたものもふくむ。なければ null）。開いているか・いつ閉じたかを画面に出すため。管理者だけが見られる */
+export async function getLatestRoom(mandalaId: string): Promise<(OpenRoom & { open: boolean }) | null> {
   const { data, error } = await client()
-    .from('rooms').select('code, role, expires_at')
-    .eq('mandala_id', mandalaId).eq('closed', false).gt('expires_at', new Date().toISOString())
+    .from('rooms').select('code, role, expires_at, closed')
+    .eq('mandala_id', mandalaId)
     .order('created_at', { ascending: false }).limit(1)
-  if (error) throw toCloudError(error, '部屋を読み込めませんでした')
-  const r = (data ?? [])[0] as { code: string; role: 'editor' | 'viewer'; expires_at: string } | undefined
-  return r ? { code: r.code, role: r.role, expiresAt: r.expires_at } : null
+  if (error) throw toCloudError(error, '合言葉を読み込めませんでした')
+  const r = (data ?? [])[0] as { code: string; role: 'editor' | 'viewer'; expires_at: string; closed: boolean } | undefined
+  if (!r) return null
+  return { code: r.code, role: r.role, expiresAt: r.expires_at, open: !r.closed && new Date(r.expires_at).getTime() > Date.now() }
 }
 
 export async function openRoom(mandalaId: string, role: 'editor' | 'viewer'): Promise<OpenRoom> {

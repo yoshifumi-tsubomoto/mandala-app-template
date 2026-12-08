@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { countBackupCells, restoreToState, type BackupFile } from '../lib/backup'
 import { clearDemo, loadDemo, saveDemo } from '../lib/demoStore'
 import type { CellPosition } from '../lib/grid'
 import { createMandala, getCell, setCellText, setMandalaColor, setTitle, type MandalaState } from '../lib/mandala'
 import { emptyStacks, popRedo, popUndo, pushRedo, pushUndo, recordEdit, type UndoEntry, type UndoStacks } from '../lib/undo'
 import { AppHeader } from './AppHeader'
+import { BackupImportButton } from './BackupImportButton'
 import { MandalaEditor } from './MandalaEditor'
 
 // 体験モード：架空のデータで、このブラウザの中だけで動く。どこにも送らない。
@@ -15,6 +17,7 @@ function initialState(): MandalaState {
 export function DemoApp() {
   const [state, setState] = useState<MandalaState>(initialState)
   const [stacks, setStacks] = useState<UndoStacks>(emptyStacks)
+  const [importError, setImportError] = useState<string | null>(null)
 
   useEffect(() => {
     saveDemo(state)
@@ -63,6 +66,25 @@ export function DemoApp() {
     setState(createMandala(''))
   }
 
+  async function handleImport(backup: BackupFile) {
+    setImportError(null)
+    const name = backup.title.trim() || '（題名なし）'
+    if (
+      !window.confirm(
+        `バックアップ「${name}」（${countBackupCells(backup.root)}マス）を読みこみますか？\n今書いている内容は消えて、読みこんだ内容に置きかわります。`,
+      )
+    ) {
+      return
+    }
+    try {
+      const next = await restoreToState(backup)
+      setStacks(emptyStacks)
+      setState(next)
+    } catch {
+      setImportError('読みこめませんでした')
+    }
+  }
+
   return (
     <div className="app">
       <AppHeader
@@ -84,9 +106,15 @@ export function DemoApp() {
         onSetColor={(color) => setState((s) => setMandalaColor(s, color))}
         footer={
           <div className="demo-tools">
+            <BackupImportButton onLoad={(b) => void handleImport(b)} onError={setImportError} />
             <button type="button" className="text-button" onClick={handleReset}>
               最初からやり直す
             </button>
+            {importError && (
+              <p className="error-text" role="alert">
+                {importError}
+              </p>
+            )}
           </div>
         }
       />
