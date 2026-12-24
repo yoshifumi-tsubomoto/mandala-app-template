@@ -15,7 +15,7 @@
 
 ### 1-1. 進め方
 1. 頼まれたことを、先生の言葉で短く言い直す。**体験モードだけで使うのか、共同編集もするのか**を確かめる。
-2. 直す前のものを残す。Git なら新しいブランチで作業する。zip から始めたときは、`app/src` を `moto/src` に写す。
+2. 直す前のものを残す。Git なら新しいブランチで作業する。zip から始めたときは、`app/src` を、いちばん上の `moto/src` に写す（`app/` の中には作らない）。
 3. 似た機能を探し、まねて作る。頼まれていないところは直さない。
 4. `app/` で `npm install` のあと、`npm test`・`npm run lint`・`npm run build` を通す。`npm run dev` で `/?demo=1` を開いて、動きを確かめる。
 5. 先生に、①何ができるようになったか、②何を入れ替えるか（SQL を実行する必要があるか）、③何を試すか、④確かめていないこと、を伝える。
@@ -81,10 +81,16 @@
 | アプリの名前 | `lib/config.ts` の `APP_NAME` | いらない |
 | 見え方（ビュー）を足す | `lib/views.ts` の `VIEW_MODES` と、`MandalaEditor.tsx` の切りかえ。`ListView.tsx`・`NestedView.tsx` をまねる | いらない |
 | 書き出しの形を足す | `lib/backup.ts`・`ExportPanel.tsx` | いらない |
-| 新しいマンダラに、はじめから見出しを入れる | `lib/mandala.ts` の `setCellText` を、作ったあとに順に呼ぶ。共同編集は `lib/cloud.ts` の `set_cell_text` を使う | いらない |
+| 新しいマンダラに、はじめから見出しを入れる | 下の「見出しを入れて始める」 | いらない |
 | 1マスの字数・段の数の上限 | `lib/mandala.ts` の `MAX_…` と、SQL の同じ数字 | **いる** |
 | 基本色を足す | `lib/colors.ts`・`index.css` の `[data-color="…"]` と、SQL の色の確かめ | **いる** |
 | マスに新しい情報（だれの考えか など）を持たせる | 表・係・`lib/cloudState.ts`・`lib/cloud.ts`・`lib/mandala.ts`・バックアップの形 | **いる** |
+
+### 見出しを入れて始める
+- 共同編集：作る画面は `components/MandalaListScreen.tsx`。`lib/cloud.ts` の `createMandala` が返すのは id だけなので、`loadMandala` で最初のユニットの id を取り、`setCellText(ユニットのid, 番号, 文字, 0)` を順に呼ぶ（`restoreBackup` が手本）。
+- 体験モード：作る画面はなく、`components/DemoApp.tsx` の「最初からやり直す」だけ。`lib/mandala.ts` の `setCellText` を使う。
+- **8マス全部に入れると、空の2枚目がはじめからできる**（8マス埋まると次の枚ができる決まりのため）。それでよいか、先生に確かめる。
+- **部屋の合言葉で入った生徒は、マンダラを作れない**（`MandalaListScreen.tsx` の `student` と、SQL の `forbid_anonymous`）。その生徒には、先生が作った部屋を開いてもらう。
 
 ### SQL がいる直し
 - `supabase/setup.sql` と、今ある番号のファイルは直さない。新しいファイルを `supabase/migrations/901_jibun_〇〇.sql` のように作る（配布の番号と重ならないように、900番台を使う）。
@@ -96,7 +102,7 @@
 
 ## 5. 確かめ方
 - `app/` で `npm test`・`npm run lint`・`npm run build`
-- `npm run dev` → `/?demo=1`。体験モードでは、共同編集・ログイン・部屋の合言葉は確かめられない。
+- `npm run dev` → `/?demo=1`。体験モードでは、マンダラの一覧と作る画面・共同編集・ログイン・部屋の合言葉は確かめられない。
 - 共同編集は、GitHub のブランチを Vercel の Preview で開き、テスト用のマンダラと2つのアカウントで試す。**Preview も同じ Supabase につながる**ので、生徒のマンダラにはさわらない。
 
 ## 6. 入れ方・新しい版
