@@ -4,6 +4,9 @@
 !/README.md
 !/LICENSE
 !/導入手順.md
+!/直し方.md
+!/CLAUDE.md
+!/spec/
 !/app/
 !/supabase/
 !/gas/
@@ -24,3 +27,6 @@ dist/
 *.png
 *.heic
 *.mandala.json
+
+# 直すときの控え・できあがり
+moto/
